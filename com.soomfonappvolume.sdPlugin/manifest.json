@@ -1,0 +1,38 @@
+{
+  "Actions": [
+    {
+      "Icon": "images/icon",
+      "Name": "App Volume",
+      "States": [
+        { "Image": "images/icon" },
+        { "Image": "images/icon-muted" }
+      ],
+      "Settings": {
+        "processMode": "foreground",
+        "processName": "",
+        "step": 5
+      },
+      "Controllers": ["Keypad", "Knob"],
+      "DisableAutomaticStates": true,
+      "UserTitleEnabled": true,
+      "SupportedInMultiActions": true,
+      "Tooltip": "Rotate the knob to change a specific app's Windows volume (Core Audio, not simulated keys). Press/click to toggle mute.",
+      "UUID": "com.soomfonappvolume.volumecontrol",
+      "PropertyInspectorPath": "propertyInspector/index.html"
+    }
+  ],
+  "SDKVersion": 1,
+  "Author": "soomfon-app-volume contributors",
+  "Name": "App Volume",
+  "Icon": "images/icon",
+  "CategoryIcon": "images/icon",
+  "Category": "App Volume",
+  "Description": "Per-application Windows volume control (Core Audio) bindable to the knob or a key.",
+  "CodePathWin": "plugin/index.js",
+  "Nodejs": { "Version": "20" },
+  "Version": "1.0.0",
+  "OS": [
+    { "Platform": "windows", "MinimumVersion": "7" }
+  ],
+  "Software": { "MinimumVersion": "2.9" }
+}

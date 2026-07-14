@@ -1,0 +1,10 @@
+{
+  "name": "soomfon-app-volume-plugin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "StreamDock plugin backend: per-application Windows volume control via Core Audio, bindable to the knob or a key.",
+  "main": "index.js",
+  "dependencies": {
+    "ws": "^8.21.0"
+  }
+}

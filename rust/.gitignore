@@ -1,0 +1,3 @@
+target/
+*.sdPlugin/*.exe
+*.sdPlugin/log.txt

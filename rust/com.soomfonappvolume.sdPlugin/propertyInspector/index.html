@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8" />
+    <title>App Volume - Property Inspector</title>
+</head>
+
+<body>
+    <div class="sdpi-wrapper">
+        <div class="row">
+            <label for="processMode">Process</label>
+            <select id="processMode">
+                <option value="foreground">Foreground (Active)</option>
+                <option value="byname">By Name</option>
+            </select>
+        </div>
+
+        <div class="row" id="processNameRow">
+            <label for="processNameSelect">Process name</label>
+            <select id="processNameSelect">
+                <option value="">Loading running apps...</option>
+            </select>
+            <input type="text" id="processName" placeholder="e.g. YouTube Music.exe" style="display:none;margin-top:4px;" />
+            <div class="hint" id="processNameHint" style="display:none;">
+                Not currently running -- type the exact .exe name. It'll match
+                automatically once the app is running (the dropdown only
+                helps you pick a name, the setting itself is just a name
+                string that's checked every time, same as before).
+            </div>
+        </div>
+
+        <div class="row">
+            <label for="step">Step: <span id="stepValue">5</span></label>
+            <input type="range" id="step" min="1" max="100" value="5" />
+        </div>
+
+        <div class="row hint">
+            Rotate the knob to change volume by the step above. Press/click the
+            knob (or the key, if placed on a regular button) to toggle mute.
+        </div>
+    </div>
+
+    <script src="index.js"></script>
+</body>
+
+<style>
+    body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        background-color: #2a2a2a;
+        color: #fff;
+        margin: 0;
+        padding: 8px;
+    }
+
+    .row {
+        margin-bottom: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    label {
+        font-size: 12px;
+        color: #ccc;
+    }
+
+    select,
+    input[type="text"] {
+        background-color: #3a3a3a;
+        border: 1px solid #4a4a4a;
+        color: #fff;
+        border-radius: 4px;
+        padding: 6px;
+        font-size: 13px;
+    }
+
+    input[type="range"] {
+        width: 100%;
+    }
+
+    .hint {
+        font-size: 11px;
+        color: #999;
+        line-height: 1.4;
+    }
+</style>
+
+</html>

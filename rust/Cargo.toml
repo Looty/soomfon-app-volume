@@ -1,0 +1,30 @@
+[package]
+name = "soomfon-app-volume"
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[dependencies]
+deck-plugin-sdk = { path = "../../soomfon-rust/crates/deck-plugin-sdk" }
+
+[dependencies.windows]
+version = "0.101"
+features = [
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

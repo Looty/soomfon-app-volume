@@ -148,18 +148,31 @@ pub fn apply(audio: &mut impl Audio, target: &Target, op: Op) -> Result<Option<R
         Op::Get => {}
         Op::Change(delta) => {
             reading.volume = reading.volume.saturating_add(delta).clamp(0, 100);
-            for &i in &found {
-                audio.set_volume(i, reading.volume as f32 / 100.0)?;
-            }
+            each(&found, |i| audio.set_volume(i, reading.volume as f32 / 100.0))?;
         }
         Op::ToggleMute => {
             reading.muted = !reading.muted;
-            for &i in &found {
-                audio.set_mute(i, reading.muted)?;
-            }
+            each(&found, |i| audio.set_mute(i, reading.muted))?;
         }
     }
     Ok(Some(reading))
+}
+
+/// A session can die between the snapshot and the write: the others still get it, and only
+/// all of them failing is an error.
+fn each(found: &[usize], mut write: impl FnMut(usize) -> Result<(), String>) -> Result<(), String> {
+    let mut failure = None;
+    let mut done = false;
+    for &i in found {
+        match write(i) {
+            Ok(()) => done = true,
+            Err(e) => failure = Some(e),
+        }
+    }
+    match failure {
+        Some(e) if !done => Err(e),
+        _ => Ok(()),
+    }
 }
 
 /// Merges turns that queued up in the same direction, so a fast spin costs one call.
@@ -226,8 +239,10 @@ impl Plugin {
                 deck.set_state(context, r.muted.into());
             }
             Ok(None) => deck.set_title(context, "--"),
-            // Leave the key as it is.
-            Err(e) => deck.log(&format!("{op:?} failed: {e}")),
+            Err(e) => {
+                deck.set_title(context, "--");
+                deck.log(&format!("{op:?} failed: {e}"));
+            }
         }
     }
 }

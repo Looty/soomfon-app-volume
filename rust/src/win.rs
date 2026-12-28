@@ -87,26 +87,26 @@ impl Audio for CoreAudio {
     }
 
     fn window_processes(&mut self) -> Vec<String> {
+        // As `Get-Process` sees it: a process's main window is its first visible unowned one,
+        // and only that one's title counts (explorer's is the untitled taskbar).
         unsafe extern "system" fn collect(window: HWND, pids: LPARAM) -> BOOL {
-            // SAFETY: `pids` is the Vec below, alive for the whole enumeration.
-            let pids = unsafe { &mut *(pids.0 as *mut Vec<u32>) };
+            // SAFETY: `pids` is the map below, alive for the whole enumeration.
+            let pids = unsafe { &mut *(pids.0 as *mut HashMap<u32, bool>) };
             unsafe {
-                if IsWindowVisible(window).as_bool()
-                    && GetWindow(window, GW_OWNER).is_err()
-                    && GetWindowTextLengthW(window) > 0
-                {
-                    pids.push(window_pid(window));
+                if IsWindowVisible(window).as_bool() && GetWindow(window, GW_OWNER).is_err() {
+                    pids.entry(window_pid(window)).or_insert_with(|| GetWindowTextLengthW(window) > 0);
                 }
             }
             true.into()
         }
-        let mut pids: Vec<u32> = Vec::new();
+        let mut pids: HashMap<u32, bool> = HashMap::new();
         let (Ok(()), Ok(processes)) =
             (unsafe { EnumWindows(Some(collect), LPARAM(&mut pids as *mut _ as isize)) }, Processes::read())
         else {
             return Vec::new();
         };
-        let mut names: Vec<String> = pids.iter().map(|&p| processes.name(p)).filter(|n| !n.is_empty()).collect();
+        let titled = pids.into_iter().filter(|&(_, titled)| titled);
+        let mut names: Vec<String> = titled.map(|(p, _)| processes.name(p)).filter(|n| !n.is_empty()).collect();
         names.sort_by_key(|n| n.to_lowercase());
         names.dedup();
         names

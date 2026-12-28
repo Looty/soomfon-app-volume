@@ -6,18 +6,32 @@ use std::cell::RefCell;
 struct FakeAudio {
     snap: Snapshot,
     calls: usize,
+    /// Sessions that vanished after the snapshot.
+    dead: Vec<usize>,
+    no_device: bool,
+}
+
+impl FakeAudio {
+    fn alive(&self, i: usize) -> Result<(), String> {
+        if self.dead.contains(&i) { Err("session gone".into()) } else { Ok(()) }
+    }
 }
 
 impl Audio for FakeAudio {
     fn snapshot(&mut self) -> Result<Snapshot, String> {
         self.calls += 1;
+        if self.no_device {
+            return Err("no output device".into());
+        }
         Ok(self.snap.clone())
     }
     fn set_volume(&mut self, i: usize, level: f32) -> Result<(), String> {
+        self.alive(i)?;
         self.snap.sessions[i].volume = level;
         Ok(())
     }
     fn set_mute(&mut self, i: usize, muted: bool) -> Result<(), String> {
+        self.alive(i)?;
         self.snap.sessions[i].muted = muted;
         Ok(())
     }
@@ -152,4 +166,27 @@ fn drives_the_key() {
     let ask = ToPlugin::SendToPlugin { action: "a".into(), context: "c".into(), payload: json!({"event": "requestProcessList"}) };
     plugin.handle(ask, &deck, &mut audio);
     assert_eq!(*deck.0.borrow(), [r#"c pi {"event":"processList","processes":["Discord"]}"#]);
+}
+
+#[test]
+fn a_session_that_dies_mid_call_does_not_stop_the_others() {
+    let mut audio = FakeAudio { dead: vec![0], ..Default::default() };
+    audio.snap.sessions = vec![session(1, "a", 0.5), session(2, "a", 0.5)];
+    let r = apply(&mut audio, &byname("a"), Op::Change(10)).unwrap().unwrap();
+    assert_eq!((r.volume, audio.snap.sessions[1].volume), (60, 0.6));
+    assert!(apply(&mut audio, &byname("a"), Op::ToggleMute).unwrap().unwrap().muted);
+    assert!(audio.snap.sessions[1].muted);
+    // Nothing left that answers: that is a failure.
+    audio.dead = vec![0, 1];
+    assert!(apply(&mut audio, &byname("a"), Op::Change(1)).is_err());
+    assert!(apply(&mut audio, &byname("a"), Op::ToggleMute).is_err());
+}
+
+/// The Node plugin shows `--` for an error answer, not only for a missing session.
+#[test]
+fn an_error_shows_dashes() {
+    let (deck, mut audio, mut plugin) = (FakeDeck::default(), FakeAudio { no_device: true, ..Default::default() }, Plugin::default());
+    plugin.handle(rotate("c", 1), &deck, &mut audio);
+    assert_eq!(deck.0.borrow()[0], "c title --");
+    assert!(deck.0.borrow()[1].starts_with("log "));
 }

@@ -19,6 +19,19 @@
       "Tooltip": "Rotate the knob to change a specific app's Windows volume (Core Audio, not simulated keys). Press/click to toggle mute.",
       "UUID": "com.soomfonappvolume.volumecontrol",
       "PropertyInspectorPath": "propertyInspector/index.html"
+    },
+    {
+      "Icon": "images/icon",
+      "Name": "Volume Display",
+      "States": [
+        { "Image": "images/icon" }
+      ],
+      "Controllers": ["Keypad"],
+      "UserTitleEnabled": false,
+      "Settings": { "design": "liquid" },
+      "PropertyInspectorPath": "propertyInspector/display.html",
+      "Tooltip": "Black until you turn or press an App Volume knob, then shows the app and its volume.",
+      "UUID": "com.soomfonappvolume.display"
     }
   ],
   "SDKVersion": 1,

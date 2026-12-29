@@ -38,12 +38,18 @@ impl Audio for FakeAudio {
     fn window_processes(&mut self) -> Vec<String> {
         vec!["Discord".into()]
     }
+    fn paused(&mut self, app: &str) -> bool {
+        app == "paused-player"
+    }
 }
 
 #[derive(Default)]
 struct FakeDeck(RefCell<Vec<String>>);
 
 impl Deck for FakeDeck {
+    fn set_image(&self, c: &str, url: &str) {
+        self.0.borrow_mut().push(format!("{c} image {url}"));
+    }
     fn set_title(&self, c: &str, t: &str) {
         self.0.borrow_mut().push(format!("{c} title {t}"));
     }
@@ -180,6 +186,103 @@ fn a_session_that_dies_mid_call_does_not_stop_the_others() {
     audio.dead = vec![0, 1];
     assert!(apply(&mut audio, &byname("a"), Op::Change(1)).is_err());
     assert!(apply(&mut audio, &byname("a"), Op::ToggleMute).is_err());
+}
+
+fn appear(action: &str, context: &str, values: Value) -> ToPlugin {
+    ToPlugin::WillAppear {
+        action: action.into(),
+        context: context.into(),
+        device: String::new(),
+        payload: ActionPayload { settings: settings(values), ..Default::default() },
+    }
+}
+
+#[test]
+fn knob_colours() {
+    assert_eq!(app_color("ytm-rs"), RED);
+    assert_eq!(app_color("YouTube Music"), RED);
+    assert_eq!(app_color("Discord"), BLUE);
+    assert_eq!(picked_color(&settings(json!({"color": "#00Ff80"}))), Some([0, 255, 128]));
+    assert_eq!(picked_color(&settings(json!({"color": "#+1+1+1"}))), None);
+    assert_eq!(picked_color(&Settings::new()), None);
+}
+
+#[test]
+fn the_display_shows_only_the_knob_in_use() {
+    let (deck, mut audio, mut plugin) = (FakeDeck::default(), FakeAudio::default(), Plugin::default());
+    audio.snap.sessions = vec![session(1, "game", 0.8), session(2, "ytm-rs", 0.4)];
+    audio.snap.foreground = Some((1, "game".into()));
+    let render = |view: &View, _: Design| Ok(format!("{view:?}"));
+    plugin.handle(appear(DISPLAY, "d", json!({})), &deck, &mut audio);
+    plugin.handle(appear("v", "yt", json!({"processMode": "byname", "processName": "ytm-rs", "step": 2})), &deck, &mut audio);
+    plugin.handle(appear("v", "front", json!({"step": 2})), &deck, &mut audio);
+    let turned = |name: &str, color, volume| Bar { name: name.into(), color, reading: Some(Reading { volume, muted: false }), paused: false };
+    let now = Instant::now();
+    deck.0.borrow_mut().clear();
+    assert!(plugin.show(&deck, &mut audio, now, render));
+    assert_eq!(*deck.0.borrow(), [format!("d image {:?}", View::Idle)]);
+    // Still dark: nothing is sent and there is nothing to wake up for.
+    assert!(!plugin.show(&deck, &mut audio, now, render));
+    assert_eq!(plugin.wait(now), None);
+
+    for (knob, name, color, volume) in [("yt", "ytm-rs", RED, 42), ("front", "game", BLUE, 82)] {
+        plugin.handle(rotate(knob, 1), &deck, &mut audio);
+        let now = Instant::now();
+        plugin.show(&deck, &mut audio, now, render);
+        let lit = format!("d image Turned({:?}, ", turned(name, color, volume));
+        assert!(deck.0.borrow().last().unwrap().starts_with(&lit));
+        assert_eq!(plugin.wait(now), Some(FRAME));
+        // It keeps moving.
+        assert!(plugin.show(&deck, &mut audio, now + FRAME, render));
+        plugin.show(&deck, &mut audio, now + TURNED_FOR, render);
+        assert_eq!(deck.0.borrow().last().unwrap(), &format!("d image {:?}", View::Idle));
+        assert_eq!(plugin.wait(now), None);
+    }
+
+    // The frame design has no waves: once the level has arrived, nothing is redrawn.
+    let framed = ToPlugin::DidReceiveSettings {
+        action: DISPLAY.into(),
+        context: "d".into(),
+        device: String::new(),
+        payload: ActionPayload { settings: settings(json!({"design": "frame"})), ..Default::default() },
+    };
+    plugin.handle(framed, &deck, &mut audio);
+    plugin.handle(rotate("yt", -1), &deck, &mut audio);
+    let now = Instant::now();
+    for frame in 0..15 {
+        plugin.show(&deck, &mut audio, now + FRAME * frame, render);
+    }
+    assert!(!plugin.show(&deck, &mut audio, now + FRAME * 15, render));
+
+    // Pressing the display mutes nothing.
+    let press = ToPlugin::KeyDown { action: DISPLAY.into(), context: "d".into(), device: String::new(), payload: Default::default() };
+    plugin.handle(press, &deck, &mut audio);
+    assert!(audio.snap.sessions.iter().all(|s| !s.muted));
+    plugin.handle(ToPlugin::WillDisappear { action: DISPLAY.into(), context: "d".into(), device: String::new(), payload: Default::default() }, &deck, &mut audio);
+    assert_eq!(plugin.wait(now), None);
+}
+
+/// `cargo test sheet -- --ignored` writes the looks to `target/preview` to judge by eye.
+#[test]
+#[ignore = "writes pictures"]
+fn sheet() {
+    let bar = |name: &str, color, volume, muted| Bar { name: name.into(), color, reading: Some(Reading { volume, muted }), paused: false };
+    let paused = Bar { paused: true, ..bar("ytm-rs", RED, 42, false) };
+    let youtube = bar("ytm-rs", RED, 42, false);
+    let game = bar("Battlefield6Launcher", BLUE, 100, false);
+    let dir = std::path::Path::new("target/preview");
+    std::fs::create_dir_all(dir).unwrap();
+    for (file, view) in [
+        ("muted", View::Turned(bar("ytm-rs", RED, 70, true), Wave { level: 70.0, time: 0.2, height: 0.0 })),
+        ("paused", View::Turned(paused, Wave { level: 42.0, time: 0.0, height: 0.0 })),
+        ("turned", View::Turned(youtube,Wave { level: 42.0, time: 0.2, height: 8.0 })),
+        ("turned-blue", View::Turned(game, Wave { level: 100.0, time: 0.5, height: 4.0 })),
+    ] {
+        for (suffix, design) in [("", Design::Liquid), ("-frame", Design::Frame)] {
+            let url = draw::data_url(&view, design).unwrap();
+            std::fs::write(dir.join(format!("{file}{suffix}.txt")), url).unwrap();
+        }
+    }
 }
 
 /// The Node plugin shows `--` for an error answer, not only for a missing session.

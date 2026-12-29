@@ -8,11 +8,12 @@ publish = false
 [workspace]
 
 [dependencies]
-deck-plugin-sdk = { path = "../../soomfon-rust/crates/deck-plugin-sdk" }
+deck-plugin-sdk = { path = "../../soomfon-rust/crates/deck-plugin-sdk", features = ["render"] }
 
 [dependencies.windows]
 version = "0.101"
 features = [
+    "Media_Control",
     "Win32_Media_Audio",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",

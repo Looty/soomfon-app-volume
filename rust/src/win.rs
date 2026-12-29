@@ -2,6 +2,12 @@
 
 use crate::{Audio, Session, Snapshot, strip_exe};
 use std::collections::HashMap;
+use std::sync::mpsc::channel;
+use std::time::Duration;
+use windows::Media::Control::{
+    GlobalSystemMediaTransportControlsSessionManager as MediaManager,
+    GlobalSystemMediaTransportControlsSessionPlaybackStatus as PlaybackStatus,
+};
 use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM};
 use windows::Win32::Media::Audio::{
     AudioSessionStateActive, AudioSessionStateExpired, IAudioSessionControl2, IAudioSessionManager2,
@@ -18,7 +24,25 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, Interface, Result};
 
+/// Some players never answer.
+const MEDIA_TIMEOUT: Duration = Duration::from_secs(1);
+
+fn media_manager() -> Option<MediaManager> {
+    let (done, result) = channel();
+    MediaManager::RequestAsync().ok()?.when(move |r| drop(done.send(r))).ok()?;
+    result.recv_timeout(MEDIA_TIMEOUT).ok()?.ok()
+}
+
+fn is_paused(manager: &MediaManager, app: &str) -> Option<bool> {
+    let session = manager.GetSessions().ok()?.into_iter().find(|s| {
+        s.SourceAppUserModelId().is_ok_and(|id| crate::same(strip_exe(&id.to_string_lossy()), app))
+    })?;
+    Some(session.GetPlaybackInfo().ok()?.PlaybackStatus().ok()? == PlaybackStatus::Paused)
+}
+
 pub struct CoreAudio {
+    /// The media sessions, asked for the first time they are needed.
+    media: Option<MediaManager>,
     devices: IMMDeviceEnumerator,
     /// Volume controls of the last snapshot, same order.
     volumes: Vec<ISimpleAudioVolume>,
@@ -29,7 +53,7 @@ impl CoreAudio {
     pub fn new() -> Result<CoreAudio> {
         unsafe {
             CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
-            Ok(CoreAudio { devices: CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?, volumes: Vec::new() })
+            Ok(CoreAudio { media: None, devices: CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?, volumes: Vec::new() })
         }
     }
 
@@ -84,6 +108,18 @@ impl Audio for CoreAudio {
 
     fn set_mute(&mut self, index: usize, muted: bool) -> std::result::Result<(), String> {
         unsafe { self.volume(index)?.SetMute(muted, std::ptr::null()) }.map_err(|e| e.to_string())
+    }
+
+    fn paused(&mut self, app: &str) -> bool {
+        if self.media.is_none() {
+            self.media = media_manager();
+        }
+        let answer = self.media.as_ref().map(|m| is_paused(m, app));
+        // No session for the app is an ordinary answer; keep the manager either way unless it broke.
+        if self.media.as_ref().is_some_and(|m| m.GetSessions().is_err()) {
+            self.media = None;
+        }
+        answer.flatten().unwrap_or(false)
     }
 
     fn window_processes(&mut self) -> Vec<String> {

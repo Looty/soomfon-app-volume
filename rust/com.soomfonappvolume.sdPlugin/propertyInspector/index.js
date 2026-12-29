@@ -27,6 +27,14 @@ const $processName = document.getElementById('processName');
 const $processNameHint = document.getElementById('processNameHint');
 const $step = document.getElementById('step');
 const $stepValue = document.getElementById('stepValue');
+const $color = document.getElementById('color');
+
+// Until one is picked: red for YouTube players, blue for the rest (as the plugin draws it).
+// The foreground app changes as you go, so its swatch shows blue.
+function showColor() {
+  const youtube = settings.processMode === 'byname' && /ytm|youtube/i.test(settings.processName);
+  $color.value = settings.color || (youtube ? '#ff3b30' : '#2f80ff');
+}
 
 let ws = null;
 let context = null;
@@ -40,6 +48,7 @@ function applySettings(newSettings) {
   $processName.value = settings.processName;
   $step.value = settings.step;
   $stepValue.textContent = settings.step;
+  showColor();
   syncVisibility();
   populateProcessDropdown();
 }
@@ -106,7 +115,13 @@ function requestProcessList() {
 
 $processMode.addEventListener('change', () => {
   settings.processMode = $processMode.value;
+  showColor();
   syncVisibility();
+  save();
+});
+
+$color.addEventListener('input', () => {
+  settings.color = $color.value;
   save();
 });
 

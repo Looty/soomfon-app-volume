@@ -17,6 +17,7 @@ fn own_silent_session() {
         println!("{:>6} {:<24} {:>3}% muted={} active={} parents={:?}", s.pid, s.name, (s.volume * 100.0).round(), s.muted, s.active, s.ancestors);
     }
     println!("windows: {:?}", audio.window_processes());
+    println!("ytm-rs paused: {}", audio.paused("ytm-rs"));
 
     let exe = std::env::current_exe().unwrap();
     let me = Target { name: Some(exe.file_stem().unwrap().to_string_lossy().into_owned()), step: 1 };

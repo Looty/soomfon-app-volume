@@ -95,6 +95,7 @@ dependencies = [
  "serde_json",
  "tungstenite",
  "windows",
+ "windows-numerics",
 ]
 
 [[package]]
